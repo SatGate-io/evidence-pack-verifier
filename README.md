@@ -14,7 +14,7 @@ It verifies the part that matters to a third party:
 ## Quick start
 
 ```bash
-python -m pip install 'satgate-evidence-pack-verifier'
+python -m pip install 'git+https://github.com/SatGate-io/evidence-pack-verifier'
 
 satgate-verify-evidence-pack \
   --discover-jwks \
