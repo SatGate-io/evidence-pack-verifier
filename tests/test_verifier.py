@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 from pathlib import Path
+from urllib.parse import urljoin
 
 import pytest
 import responses
@@ -150,3 +151,69 @@ def test_the_command_refuses_a_made_up_receipt(capsys: pytest.CaptureFixture[str
 
     assert main(["--require-trusted-issuer", EVIDENCE_URL]) == 1
     assert json.loads(capsys.readouterr().out)["trusted_issuer_valid"] is False
+
+
+def signed_receipt_fixture() -> str:
+    responses.get(EVIDENCE_URL, body=fixture("evidence-pack.json"), status=200)
+    return fixture("jwks.json")
+
+
+@responses.activate
+@pytest.mark.parametrize("location", ["/keys", "https://api.satgate.io/keys", "https://api.satgate.io:443/keys"])
+def test_a_redirect_that_stays_on_the_issuers_origin_is_followed(location: str) -> None:
+    keys = signed_receipt_fixture()
+    responses.get(JWKS_URL, status=302, headers={"Location": location})
+    responses.get(urljoin(JWKS_URL, location), body=keys, status=200)
+
+    result = verify_evidence_pack(EVIDENCE_URL, discover_jwks=True, require_trusted_issuer=True)
+
+    assert (result.valid, result.trusted_issuer_valid, result.reason_codes) == (True, True, ["ok"])
+
+
+@responses.activate
+@pytest.mark.parametrize(
+    "location",
+    [
+        "http://api.satgate.io/keys",
+        "https://api.satgate.io:8443/keys",
+        "https://api.satgate.io:99999/keys",
+        "https://name@api.satgate.io/keys",
+        "https://api.satgate.io.maker.example/keys",
+        "//maker.example/keys",
+    ],
+)
+def test_a_second_redirect_that_leaves_the_origin_is_not_followed(location: str) -> None:
+    signed_receipt_fixture()
+    responses.get(JWKS_URL, status=302, headers={"Location": "/keys"})
+    responses.get("https://api.satgate.io/keys", status=302, headers={"Location": location})
+
+    result = verify_evidence_pack(EVIDENCE_URL, discover_jwks=True, require_trusted_issuer=True)
+
+    assert (result.valid, result.reason_codes) == (False, ["issuer_key_not_found"])
+    assert len(responses.calls) == 3
+
+
+@responses.activate
+def test_a_redirect_loop_ends() -> None:
+    signed_receipt_fixture()
+    loop = responses.get(JWKS_URL, status=302, headers={"Location": JWKS_URL})
+
+    result = verify_evidence_pack(EVIDENCE_URL, discover_jwks=True, require_trusted_issuer=True)
+
+    assert (result.valid, result.reason_codes) == (False, ["issuer_key_not_found"])
+    assert loop.call_count == 6
+
+
+@responses.activate
+@pytest.mark.parametrize(
+    ("trusted", "valid"), [(None, True), ({"https://api.satgate.io/"}, True), (set(), False)]
+)
+def test_the_trusted_list_is_used_as_given(trusted: set[str] | None, valid: bool) -> None:
+    keys = signed_receipt_fixture()
+    responses.get(JWKS_URL, body=keys, status=200)
+
+    result = verify_evidence_pack(
+        EVIDENCE_URL, discover_jwks=True, require_trusted_issuer=True, trusted_issuers=trusted
+    )
+
+    assert (result.valid, result.trusted_issuer_valid) == (valid, valid)
