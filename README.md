@@ -19,15 +19,15 @@ python -m pip install 'git+https://github.com/SatGate-io/evidence-pack-verifier'
 satgate-verify-evidence-pack \
   --discover-jwks \
   --require-trusted-issuer \
-  https://api.satgate.io/v1/evidence/evid_LrlgUSR1R3SEYtxy0npX7mgneWZFa5ek
+  https://api.satgate.io/v1/evidence/evid_e-suLq8DGymE6LvIJ2D1mTN95Oavy_4E
 ```
 
 Expected output from the live SatGate archive:
 
 ```json
 {
-  "evidence_pack_id": "ep_KTRbpu22e0ZRDSkpJb5KSg",
-  "evidence_url": "https://api.satgate.io/v1/evidence/evid_LrlgUSR1R3SEYtxy0npX7mgneWZFa5ek",
+  "evidence_pack_id": "ep_tyyZHeMV1bM87EPdZk00SS",
+  "evidence_url": "https://api.satgate.io/v1/evidence/evid_e-suLq8DGymE6LvIJ2D1mTN95Oavy_4E",
   "http_status": 200,
   "issuer": "https://api.satgate.io",
   "issuer_kid": "satgate-gateway-ed25519-2026-05",
@@ -35,8 +35,8 @@ Expected output from the live SatGate archive:
   "reason_codes": [
     "ok"
   ],
-  "receipt_hash": "sha256:qz1t4Jt56ncP1CupRxt4PvzGeVh12Na4MEyuOdbjaD4",
-  "receipt_id": "rcpt_KTRbpu22e0ZRDSkpJb5KSg",
+  "receipt_hash": "sha256:qSt2Aa8O4mZo4BbfWwJLNLVs83LuOJDu0SXw6Gz9ATM",
+  "receipt_id": "rcpt_70jAY0ROPxrFusqZD3f70j",
   "trust_anchor": "issuer_jwks_anchored",
   "trusted_issuer_valid": true,
   "valid": true
@@ -46,9 +46,9 @@ Expected output from the live SatGate archive:
 ## One-liner curl + verify
 
 ```bash
-curl -fsS https://api.satgate.io/v1/evidence/evid_LrlgUSR1R3SEYtxy0npX7mgneWZFa5ek >/tmp/satgate-evidence-pack.json \
+curl -fsS https://api.satgate.io/v1/evidence/evid_e-suLq8DGymE6LvIJ2D1mTN95Oavy_4E >/tmp/satgate-evidence-pack.json \
   && satgate-verify-evidence-pack --discover-jwks --require-trusted-issuer \
-    https://api.satgate.io/v1/evidence/evid_LrlgUSR1R3SEYtxy0npX7mgneWZFa5ek
+    https://api.satgate.io/v1/evidence/evid_e-suLq8DGymE6LvIJ2D1mTN95Oavy_4E
 ```
 
 The verifier intentionally verifies from the URL, not from local SatGate services. The `curl` line is there so reviewers can inspect the exact artifact before verification.
