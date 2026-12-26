@@ -13,7 +13,6 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 DEFAULT_TRUSTED_ISSUERS = {"https://api.satgate.io"}
-MAX_KEY_REDIRECTS = 5
 
 
 @dataclass
@@ -69,35 +68,41 @@ def _issuer_from_pack(pack: dict[str, Any], receipt: dict[str, Any]) -> str:
 
 def _origin(url: str) -> tuple[str, str | None, int | None]:
     parsed = urlparse(url)
-    return parsed.scheme, parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)
+    if "@" in parsed.netloc:
+        raise ValueError("user information in a key address")
+    port = parsed.port
+    if port is None and parsed.scheme == "https":
+        port = 443
+    return parsed.scheme, parsed.hostname, port
+
+
+class _IssuerSession(requests.Session):
+    """Follows a redirect only while it stays on the origin it came from.
+
+    The keys must come from the issuer's own origin, so a redirect that leaves it ends the
+    lookup before its target is requested.
+    """
+
+    def get_redirect_target(self, resp: requests.Response) -> str | None:
+        target = super().get_redirect_target(resp)
+        if target is not None:
+            try:
+                same_origin = _origin(urljoin(resp.url, target)) == _origin(resp.url)
+            except ValueError:
+                same_origin = False
+            if not same_origin:
+                raise VerificationError("issuer_key_not_found")
+        return target
 
 
 def _discover_jwks(issuer: str, timeout: float) -> dict[str, Any]:
     url = issuer.rstrip("/") + "/.well-known/jwks.json"
-    origin = _origin(url)
-    for _ in range(MAX_KEY_REDIRECTS + 1):
-        response = requests.get(
-            url,
-            timeout=timeout,
-            headers={"Accept": "application/jwk-set+json"},
-            allow_redirects=False,
+    with _IssuerSession() as session:
+        response = session.get(
+            url, timeout=timeout, headers={"Accept": "application/jwk-set+json"}
         )
         response.raise_for_status()
-        if response.status_code == 200:
-            return response.json()
-        # The keys must come from the issuer's own origin: a redirect that leaves it is not
-        # followed, and its target is not requested.
-        location = response.headers.get("Location")
-        if not response.is_redirect or not location:
-            break
-        url = urljoin(url, location)
-        try:
-            same_origin = _origin(url) == origin and "@" not in urlparse(url).netloc
-        except ValueError:
-            same_origin = False
-        if not same_origin:
-            break
-    raise VerificationError("issuer_key_not_found")
+        return response.json()
 
 
 def _public_key_from_jwks(jwks: dict[str, Any], kid: str) -> Ed25519PublicKey:

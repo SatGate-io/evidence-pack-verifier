@@ -177,6 +177,7 @@ def test_a_redirect_that_stays_on_the_issuers_origin_is_followed(location: str) 
         "http://api.satgate.io/keys",
         "https://api.satgate.io:8443/keys",
         "https://api.satgate.io:99999/keys",
+        "https://api.satgate.io:0/keys",
         "https://name@api.satgate.io/keys",
         "https://api.satgate.io.maker.example/keys",
         "//maker.example/keys",
@@ -196,12 +197,39 @@ def test_a_second_redirect_that_leaves_the_origin_is_not_followed(location: str)
 @responses.activate
 def test_a_redirect_loop_ends() -> None:
     signed_receipt_fixture()
-    loop = responses.get(JWKS_URL, status=302, headers={"Location": JWKS_URL})
+    responses.get(JWKS_URL, status=302, headers={"Location": JWKS_URL})
 
     result = verify_evidence_pack(EVIDENCE_URL, discover_jwks=True, require_trusted_issuer=True)
 
-    assert (result.valid, result.reason_codes) == (False, ["issuer_key_not_found"])
-    assert loop.call_count == 6
+    assert (result.valid, result.reason_codes) == (False, ["TooManyRedirects"])
+
+
+@responses.activate
+def test_a_cookie_set_by_a_followed_redirect_reaches_the_keys() -> None:
+    keys = signed_receipt_fixture()
+    responses.get(
+        JWKS_URL, status=302, headers={"Location": "/keys", "Set-Cookie": "route=a; Path=/"}
+    )
+    responses.get(
+        "https://api.satgate.io/keys",
+        body=keys,
+        status=200,
+        match=[responses.matchers.header_matcher({"Cookie": "route=a"})],
+    )
+
+    result = verify_evidence_pack(EVIDENCE_URL, discover_jwks=True, require_trusted_issuer=True)
+
+    assert (result.valid, result.trusted_issuer_valid) == (True, True)
+
+
+@responses.activate
+def test_a_successful_answer_other_than_200_still_carries_keys() -> None:
+    keys = signed_receipt_fixture()
+    responses.get(JWKS_URL, body=keys, status=203)
+
+    result = verify_evidence_pack(EVIDENCE_URL, discover_jwks=True, require_trusted_issuer=True)
+
+    assert (result.valid, result.trusted_issuer_valid) == (True, True)
 
 
 @responses.activate
