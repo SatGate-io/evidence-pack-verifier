@@ -3,7 +3,6 @@ from __future__ import annotations
 import base64
 import json
 from pathlib import Path
-from urllib.parse import urljoin
 
 import pytest
 import responses
@@ -159,11 +158,21 @@ def signed_receipt_fixture() -> str:
 
 
 @responses.activate
-@pytest.mark.parametrize("location", ["/keys", "https://api.satgate.io/keys", "https://api.satgate.io:443/keys"])
+@pytest.mark.parametrize(
+    "location",
+    [
+        "/keys",
+        "https://api.satgate.io/keys",
+        "https://api.satgate.io:443/keys",
+        "HTTPS://API.SatGate.io/keys",
+        "https://api.sat%67ate.io/keys",
+    ],
+)
 def test_a_redirect_that_stays_on_the_issuers_origin_is_followed(location: str) -> None:
     keys = signed_receipt_fixture()
     responses.get(JWKS_URL, status=302, headers={"Location": location})
-    responses.get(urljoin(JWKS_URL, location), body=keys, status=200)
+    for address in ("https://api.satgate.io/keys", "https://api.satgate.io:443/keys"):
+        responses.get(address, body=keys, status=200)
 
     result = verify_evidence_pack(EVIDENCE_URL, discover_jwks=True, require_trusted_issuer=True)
 
@@ -180,6 +189,8 @@ def test_a_redirect_that_stays_on_the_issuers_origin_is_followed(location: str) 
         "https://api.satgate.io:0/keys",
         "https://name@api.satgate.io/keys",
         "https://api.satgate.io.maker.example/keys",
+        "https://api.satgate.io%2emaker.example/keys",
+        "https://@api.satgate.io/keys",
         "//maker.example/keys",
     ],
 )

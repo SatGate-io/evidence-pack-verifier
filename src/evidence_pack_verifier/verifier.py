@@ -5,7 +5,7 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass, field
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urlparse
 
 import requests
 import rfc8785
@@ -77,22 +77,27 @@ def _origin(url: str) -> tuple[str, str | None, int | None]:
 
 
 class _IssuerSession(requests.Session):
-    """Follows a redirect only while it stays on the origin it came from.
+    """Follows a redirect only while it stays on the origin of the first request.
 
-    The keys must come from the issuer's own origin, so a redirect that leaves it ends the
-    lookup before its target is requested.
+    The keys must come from the issuer's own origin, so a redirect that leaves it, or that
+    carries user information, ends the lookup before its target is requested. The address
+    compared is the prepared one, the one that would be sent.
     """
 
-    def get_redirect_target(self, resp: requests.Response) -> str | None:
-        target = super().get_redirect_target(resp)
-        if target is not None:
+    _first: str | None = None
+
+    def send(self, request: requests.PreparedRequest, **kwargs: Any) -> requests.Response:
+        url = request.url or ""
+        if self._first is None:
+            self._first = url
+        else:
             try:
-                same_origin = _origin(urljoin(resp.url, target)) == _origin(resp.url)
+                same_origin = _origin(url) == _origin(self._first)
             except ValueError:
                 same_origin = False
             if not same_origin:
                 raise VerificationError("issuer_key_not_found")
-        return target
+        return super().send(request, **kwargs)
 
 
 def _discover_jwks(issuer: str, timeout: float) -> dict[str, Any]:
