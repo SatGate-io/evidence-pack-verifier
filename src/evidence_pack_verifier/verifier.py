@@ -68,8 +68,16 @@ def _issuer_from_pack(pack: dict[str, Any], receipt: dict[str, Any]) -> str:
 
 def _discover_jwks(issuer: str, timeout: float) -> dict[str, Any]:
     url = issuer.rstrip("/") + "/.well-known/jwks.json"
-    response = requests.get(url, timeout=timeout, headers={"Accept": "application/jwk-set+json"})
+    # The keys must come from the issuer's own origin, so a redirect is not followed.
+    response = requests.get(
+        url,
+        timeout=timeout,
+        headers={"Accept": "application/jwk-set+json"},
+        allow_redirects=False,
+    )
     response.raise_for_status()
+    if response.status_code != 200:
+        raise VerificationError("issuer_key_not_found")
     return response.json()
 
 
@@ -146,6 +154,13 @@ def verify_evidence_pack(
             raise VerificationError("missing_or_invalid_signature")
         signature_bytes = _b64url_decode(signature.removeprefix("ed25519:"))
 
+        # A receipt says who issued it; only keys published by that issuer prove it. A key
+        # carried inside the receipt shows that the receipt was not changed, not who made it.
+        # An issuer that is not trusted is refused here, before any key is requested.
+        trusted_issuer_valid = discover_jwks and issuer in trusted_issuers
+        if require_trusted_issuer and not trusted_issuer_valid:
+            raise VerificationError("issuer_not_trusted")
+
         if discover_jwks:
             public_key = _public_key_from_jwks(_discover_jwks(issuer, timeout), issuer_kid)
             protocol_profile = "issuer_jwks"
@@ -160,24 +175,6 @@ def verify_evidence_pack(
         except InvalidSignature as exc:
             reasons.append("signature_invalid")
             raise VerificationError("signature_invalid") from exc
-
-        trusted_issuer_valid = issuer in trusted_issuers
-        if require_trusted_issuer and not trusted_issuer_valid:
-            reasons.append("issuer_not_trusted")
-            return VerificationResult(
-                valid=False,
-                trusted_issuer_valid=False,
-                protocol_profile=protocol_profile,
-                trust_anchor=trust_anchor,
-                http_status=http_status,
-                reason_codes=reasons,
-                evidence_url=evidence_url,
-                issuer=issuer,
-                issuer_kid=issuer_kid,
-                receipt_hash=receipt.get("receipt_hash"),
-                evidence_pack_id=pack.get("evidence_pack_id"),
-                receipt_id=receipt.get("receipt_id"),
-            )
 
         return VerificationResult(
             valid=True,
