@@ -12,7 +12,8 @@ import rfc8785
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-DEFAULT_TRUSTED_ISSUERS = {"https://api.satgate.io"}
+# SatGate signs under two names: agent calls under the second one.
+DEFAULT_TRUSTED_ISSUERS = {"https://api.satgate.io", "https://mcp.satgate.io"}
 
 
 @dataclass

@@ -117,6 +117,27 @@ def test_a_made_up_receipt_fails_against_the_issuers_published_keys() -> None:
 
 
 @responses.activate
+def test_a_receipt_of_an_agent_call_is_trusted_without_naming_its_issuer(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pack, jwks = made_up_pack("https://mcp.satgate.io")
+    url = "https://receipts.satgate.io/v1/evidence/evid_example"
+    responses.get(url, json=pack, status=200)
+    responses.get("https://mcp.satgate.io/.well-known/jwks.json", json=jwks, status=200)
+
+    assert main(["--discover-jwks", "--require-trusted-issuer", url]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert (result["valid"], result["trusted_issuer_valid"]) == (True, True)
+
+    # Naming the issuer is not enough: the keys it publishes decide.
+    forged, _ = made_up_pack("https://mcp.satgate.io")
+    responses.replace(responses.GET, url, json=forged, status=200)
+    assert main(["--discover-jwks", "--require-trusted-issuer", url]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert (result["valid"], result["reason_codes"]) == (False, ["signature_invalid"])
+
+
+@responses.activate
 def test_an_issuer_that_is_not_trusted_is_refused_before_its_keys_are_requested() -> None:
     pack, jwks = made_up_pack("https://maker.example")
     responses.get(EVIDENCE_URL, json=pack, status=200)
