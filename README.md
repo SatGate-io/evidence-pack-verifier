@@ -55,7 +55,7 @@ The verifier intentionally verifies from the URL, not from local SatGate service
 
 ## Trust model
 
-By default the CLI trusts `https://api.satgate.io` as a known issuer. Add additional trusted issuers with `--trusted-issuer`:
+By default the CLI trusts `https://api.satgate.io` and `https://mcp.satgate.io`, the two addresses SatGate signs receipts under. Add additional trusted issuers with `--trusted-issuer`:
 
 ```bash
 satgate-verify-evidence-pack --discover-jwks --require-trusted-issuer \
